@@ -83,7 +83,7 @@ function eztoc_send_feedback() {
     $allowed_reasons = array( 'missing feature', 'technical issue', 'other' );
     $word_count      = count( array_filter( preg_split( '/\s+/', trim( $text ) ) ) );
 
-    if ( in_array( $subject, $allowed_reasons, true ) && $word_count >= 2 ) {
+    if ( in_array( $subject, $allowed_reasons, true ) && $word_count >= 4 ) {
 
         $headers = array();
 
@@ -94,10 +94,9 @@ function eztoc_send_feedback() {
         }
 
         if ( $subject === 'technical issue' ) {
-            $subject = 'Easy Table of Contents ' . $subject;
             $text    = 'technical issue description: ' . trim( $text );
         }
-
+        $subject = $subject . ' : Easy Table of Contents';
         wp_mail( 'team@magazine3.in', $subject, $text, $headers );
     }
 
