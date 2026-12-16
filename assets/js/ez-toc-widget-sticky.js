@@ -3,6 +3,56 @@ if (window.ezTocWidgetStickyInitialized) {
 } else {
     window.ezTocWidgetStickyInitialized = true;
 
+    /**
+     * Whether the TOC markup rendered in the sidebar targets headings that exist
+     * on the page being displayed.
+     *
+     * PHP prints the widget for the entry being viewed, but the same markup can end
+     * up on another URL: a theme may reuse its sidebar on listing pages, a builder or
+     * a cache may serve a page with markup of a different entry. Every link then
+     * points to an anchor of another URL, and the TOC (with the mobile toggle that
+     * opens it) must not be shown for it.
+     *
+     * @param {Element} nav The `nav` element that holds the TOC links.
+     * @returns {boolean} True when at least one link resolves to an element of this page.
+     */
+    function eztocWidgetStickyTocMatchesPage(nav) {
+        if (!nav) return false;
+
+        const links = nav.querySelectorAll('a');
+
+        for (const link of links) {
+            // When "Exclude href from url" is enabled, links may use data-href instead.
+            const raw = link.getAttribute('data-href') || link.getAttribute('href');
+            if (!raw) continue;
+
+            const hashIndex = raw.indexOf('#');
+            if (hashIndex === -1) continue;
+
+            const rawHeadingId = raw.slice(hashIndex + 1);
+            if (!rawHeadingId) continue;
+
+            // Heading IDs may be stored either encoded or decoded in the DOM.
+            const headingIds = [rawHeadingId];
+            try {
+                const decodedHeadingId = decodeURIComponent(rawHeadingId);
+                if (decodedHeadingId !== rawHeadingId) {
+                    headingIds.push(decodedHeadingId);
+                }
+            } catch {
+                // Keep the original ID when the fragment contains malformed encoding.
+            }
+
+            for (const candidateId of headingIds) {
+                if (document.getElementById(candidateId)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // Wait for DOM to be ready
     function ready(fn) {
         if (document.readyState !== 'loading') {
@@ -94,6 +144,15 @@ ready(() => {
     // Function to initialize mobile toggle functionality
     function initializeMobileToggle() {
         if (mobileToggleInitialized || !isMobileDevice()) {
+            return;
+        }
+
+        /*
+         * Offer the toggle only for a table of contents that belongs to this page.
+         * Otherwise (for example a blog index whose sidebar carries the markup of an
+         * entry) the button would open the headings of another URL.
+         */
+        if (!eztocWidgetStickyTocMatchesPage(tocContainer)) {
             return;
         }
 
@@ -904,22 +963,10 @@ ready(() => {
 
 document.addEventListener("DOMContentLoaded", function () {
     const tocContainer = document.querySelector(".ez-toc-widget-sticky-container");
-    let postContent = document.querySelector("article");
-      
-      if (document.querySelector("article")) {
-        postContent = document.querySelector("article");
-      } else if (document.querySelector(".post-content")) {
-        postContent = document.querySelector(".post-content");
-      } else if (document.querySelector(".entry-content")) {
-        postContent = document.querySelector(".entry-content");
-      } else if (document.querySelector(".single-post-content")) {
-        postContent = document.querySelector(".single-post-content");
-      } else if (document.querySelector(".content-area")) {
-        postContent = document.querySelector(".content-area");
-      }
-  
+    const tocNav = tocContainer ? tocContainer.querySelector("nav") : null;
+
     function checkTOCInsideContent() {
-      if (!tocContainer || !postContent) return;
+      if (!tocContainer) return;
 
       // If the mobile overlay is open, never hide/disable it (prevents "stuck" scrolling lock).
       if (tocContainer.classList.contains('mobile-overlay') || tocContainer.classList.contains('show')) {
@@ -927,15 +974,17 @@ document.addEventListener("DOMContentLoaded", function () {
         tocContainer.style.pointerEvents = "auto";
         return;
       }
-  
-      const tocRect = tocContainer.getBoundingClientRect();
-      const contentRect = postContent.getBoundingClientRect();
-  
-      const inside =
-        tocRect.top >= contentRect.top &&
-        tocRect.bottom <= contentRect.bottom;
-  
-      if (inside) {
+
+      /*
+       * Decide by ownership of the links instead of by geometry.
+       *
+       * The previous check hid the widget whenever it did not fit entirely between the
+       * top and the bottom of the content element, which dropped the TOC on entries with
+       * a long table of contents or a short content, and showed a table of contents that
+       * belongs to a different URL (a blog index whose sidebar carries the markup of an
+       * entry). Links that resolve to headings of this page mean the TOC is relevant.
+       */
+      if (eztocWidgetStickyTocMatchesPage(tocNav)) {
         tocContainer.style.opacity = "1";
         tocContainer.style.pointerEvents = "auto";
       } else {
