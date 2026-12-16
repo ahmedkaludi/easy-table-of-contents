@@ -137,12 +137,29 @@ if ( ! class_exists( 'ezTOC_Widget' ) ) {
 		 */
 		public function widget( $args, $instance ) {
 
-			if ( is_404() || is_archive() || is_search() || ( ! is_front_page() && is_home() )  ) return;
+			/*
+			 * The widget always prints the table of contents of the entry being viewed.
+			 *
+			 * Bail on every listing request: on a site where the front page shows the latest
+			 * posts, `is_front_page()` is true together with `is_home()`, so the previous
+			 * `( ! is_front_page() && is_home() )` check let the widget through and it rendered
+			 * the TOC of whichever entry the loop happened to leave in the global post.
+			 * `is_archive()` covers taxonomy, date and author archives, `is_search()` the
+			 * search results and `is_home()` the blog index along with its paginated pages.
+			 */
+			if ( is_404() || is_archive() || is_search() || is_home()  ) return;
 
-			$post = ezTOC::get( get_the_ID() );
+			/*
+			 * Read the queried entry rather than the loop's current post. The sidebar is often
+			 * printed after the main loop or after a secondary loop (related posts and similar),
+			 * which leaves the global post pointing at a different entry.
+			 */
+			$eztoc_current_post_id = function_exists( 'get_queried_object_id' ) ? (int) get_queried_object_id() : 0;
+
+			$post = ezTOC::get( $eztoc_current_post_id ? $eztoc_current_post_id : get_the_ID() );
 
                         if( function_exists( 'post_password_required' ) ) {
-                           if( post_password_required() ) return;
+                           if( post_password_required( $eztoc_current_post_id ? $eztoc_current_post_id : null ) ) return;
                         }
                         
 			/**
@@ -172,7 +189,7 @@ if ( ! class_exists( 'ezTOC_Widget' ) ) {
 
 				if ( false !== strpos( $title, '%PAGE_TITLE%' ) || false !== strpos( $title, '%PAGE_NAME%' ) ) {
 
-					$title = str_replace( '%PAGE_TITLE%', get_the_title(), $title );
+					$title = str_replace( '%PAGE_TITLE%', get_the_title( $eztoc_current_post_id ? $eztoc_current_post_id : null ), $title );
 				}
 
 				if ( ezTOC_Option::get( 'show_hierarchy' ) ) {
@@ -313,7 +330,7 @@ if ( ! class_exists( 'ezTOC_Widget' ) ) {
 						if(ezTOC_Option::get('visibility_hide_by_default')==true){
 							$toggle_view= "checked";
 						}
-                                                if( true == get_post_meta( get_the_ID(), '_ez-toc-visibility_hide_by_default', true ) ) {
+						if( true == get_post_meta( $eztoc_current_post_id ? $eztoc_current_post_id : get_the_ID(), '_ez-toc-visibility_hide_by_default', true ) ) {
                                                     $toggle_view = "checked";
                                                 }
                                                 $cssIconID = uniqid();
