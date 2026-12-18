@@ -1555,6 +1555,28 @@ if ( ! class_exists( 'ezTOC' ) ) {
 				$reuse = false;
 			}
 
+			/*
+			 * [ez-toc] / [toc] shortcode: the content handed in here is either the
+			 * priority-10 snapshot from capture_rendered_content() or raw post_content.
+			 * Both are taken before do_shortcode() runs at priority 11, so headings
+			 * output by other shortcodes on the page are not in them yet and the TOC
+			 * would miss them (regression since 2.0.89). If the TOC shortcode is still
+			 * present, this call comes from the shortcode, so skip reuse and let
+			 * ezTOC_Post::get() run a full content pass, as in 2.0.88.
+			 *
+			 * Content filtered at the_content priority 100 has its shortcodes rendered
+			 * already, so automatic insertion keeps the reuse speed-up.
+			 *
+			 * The TOC shortcode name can be changed with the `eztoc_shortcode` filter,
+			 * so check that name as well as `ez-toc`.
+			 *
+			 * @see https://github.com/ahmedkaludi/easy-table-of-contents/issues/1004
+			 */
+			$toc_shortcode = apply_filters( 'eztoc_shortcode', 'toc' );
+			if ( has_shortcode( $filtered_content, 'ez-toc' ) || has_shortcode( $filtered_content, $toc_shortcode ) ) {
+				$reuse = false;
+			}
+
 			/**
 			 * Filter whether to reuse already-filtered content for TOC heading extraction.
 			 *
