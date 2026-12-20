@@ -1819,11 +1819,18 @@ class ezTOC_Post {
 			$class = array_map( 'trim', $class );
 			$class = array_map( 'sanitize_html_class', $class );
 
-			// Keep the primary TOC markup identical; only secondary split boxes use a unique id/class.
+			/**
+			 * Filters whether to add data-nosnippet to the post TOC container.
+			 *
+			 * @param bool $add_data_nosnippet Whether to add the attribute. Default false.
+			 */
+			$nosnippet_attr = true === apply_filters( 'eztoc_add_data_nosnippet', false ) ? ' data-nosnippet' : '';
+
+			// Only secondary split boxes use a different ID and an extra class.
 			if ( ! empty( $options['split_index'] ) && (int) $options['split_index'] > 1 ) {
-				$html .= '<div id="ez-toc-container-' . absint( $options['split_index'] ) . '" class="ez-toc-split-section ' . implode( ' ', $class ) . '">' . PHP_EOL;
+				$html .= '<div id="ez-toc-container-' . absint( $options['split_index'] ) . '" class="ez-toc-split-section ' . implode( ' ', $class ) . '"' . $nosnippet_attr . '>' . PHP_EOL;
 			} else {
-				$html .= '<div id="ez-toc-container" class="' . implode( ' ', $class ) . '">' . PHP_EOL;
+				$html .= '<div id="ez-toc-container" class="' . implode( ' ', $class ) . '"' . $nosnippet_attr . '>' . PHP_EOL;
 			}
                         
             if( ezTOC_Option::get( 'toc_loading' ) == 'js' ){

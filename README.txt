@@ -354,6 +354,14 @@ You can nest up 6 levels deep if needed. I hope this helps you understand how to
 
 Yes you can add the TOC with this shortcode - [ez-toc] and with the help of this you can easily add the TOC in the content or anywhere in the WordPress and if you want to add the shortcode on the theme file then you can add it with the help of this code - <?php echo do_shortcode( â€˜[ez-toc]â€™ ); ?> and with this, you can add the TOC on any file according to your need.
 
+= Can I keep the table of contents out of Google Search snippets? =
+
+To add `data-nosnippet` to the post table of contents, add this filter in a site-specific plugin or your child theme's `functions.php`:
+
+`add_filter( 'eztoc_add_data_nosnippet', '__return_true' );`
+
+This applies to automatically inserted and `[ez-toc]` tables of contents, including split sections. The attribute is not added by default. The plugin's table of contents widgets are unchanged.
+
 == Contact | Help | Technical Support ==
 
 [Contact Us](https://tocwp.com/contact/)
