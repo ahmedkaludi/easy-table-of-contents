@@ -1914,6 +1914,49 @@ if ( ! class_exists( 'ezTOC' ) ) {
         }
                 
 		/**
+		 * Whether the current viewer may see a TOC built from this post.
+		 *
+		 * Cross-post `[ez-toc post_id]` must not expose headings from private,
+		 * draft, or password-protected posts. The current post may still render
+		 * after a visitor unlocks a password-protected view.
+		 *
+		 * @since 2.0.92
+		 *
+		 * @param int  $post_id          Post ID to render.
+		 * @param bool $explicit_post_id Whether the shortcode set `post_id`.
+		 *
+		 * @return bool
+		 */
+		private static function can_render_toc_for_post( $post_id, $explicit_post_id = false ) {
+
+				$post_id = absint( $post_id );
+
+				if ( $post_id < 1 ) {
+					return false;
+				}
+
+				$post = get_post( $post_id );
+
+				if ( ! $post instanceof WP_Post ) {
+					return false;
+				}
+
+				if ( $explicit_post_id && '' !== (string) $post->post_password ) {
+					return false;
+				}
+
+				if ( ! $explicit_post_id && function_exists( 'post_password_required' ) && post_password_required( $post ) ) {
+					return false;
+				}
+
+				if ( function_exists( 'is_post_publicly_viewable' ) && is_post_publicly_viewable( $post ) ) {
+					return true;
+				}
+
+				return current_user_can( 'read_post', $post_id );
+		}
+
+		/**
 		 * Callback for the registered shortcode `[ez-toc]`
 		 *
 		 * NOTE: Shortcode is run before the callback @see ezTOC::the_content() for the `the_content` filter
@@ -1970,13 +2013,18 @@ if ( ! class_exists( 'ezTOC' ) ) {
 				if ( ! apply_filters( 'eztoc_shortcode_allow_non_singular', false, $atts, $tag ) && ! $explicit_post_id && ! is_singular() ) {
 					return $html;
 				}
+				$pid = (function_exists('get_queried_object_id') && class_exists('Storyhub'))?get_queried_object_id():get_the_ID();		
+
+				$post_id = $explicit_post_id ? $explicit_post_id : absint( $pid );
+
+				if ( ! self::can_render_toc_for_post( $post_id, (bool) $explicit_post_id ) ) {
+					return $html;
+				}
+
 				//Enqueue css and styles if that has not been added by wp_enqueue_scripts			
 				self::enqueue_registered_script();	
 				self::enqueue_registered_style();	
 				self::inline_main_counting_css();		
-				$pid = (function_exists('get_queried_object_id') && class_exists('Storyhub'))?get_queried_object_id():get_the_ID();		
-
-				$post_id = isset( $atts['post_id'] ) ? (int) $atts['post_id'] : $pid;
 				
 				$post_exclude = get_post_meta( $post_id, '_ez-toc-exclude', true );
 				$heading_levels = get_post_meta( $post_id, '_ez-toc-heading-levels', true );
