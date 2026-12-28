@@ -1477,6 +1477,40 @@ if ( ! class_exists( 'ezTOC' ) ) {
 		}
 
 		/**
+		 * Use rendered page HTML for heading anchors when it is available.
+		 *
+		 * [ez-toc] can build the TOC before Avada finishes rendering Fusion headings.
+		 * The later the_content pass has the live heading markup, which is what
+		 * anchor insertion must match.
+		 *
+		 * @since 2.0.92
+		 *
+		 * @param ezTOC_Post $post    TOC post built earlier in the request.
+		 * @param string     $content Current the_content HTML.
+		 * @return ezTOC_Post
+		 */
+		private static function get_anchor_post_from_rendered_content( ezTOC_Post $post, $content ) {
+
+			if ( ! is_string( $content ) || '' === $content ) {
+				return $post;
+			}
+
+			$wp_post = get_post();
+
+			if ( ! $wp_post instanceof WP_Post || ! self::should_reuse_filtered_content( $wp_post, $content ) ) {
+				return $post;
+			}
+
+			$live_post = ezTOC_Post::from_filtered_content( $wp_post, $content );
+
+			if ( $live_post instanceof ezTOC_Post && $live_post->hasTOCItems() ) {
+				return $live_post;
+			}
+
+			return $post;
+		}
+
+		/**
 		 * Remember rendered HTML after blocks run and before shortcodes run.
 		 *
 		 * The [ez-toc] shortcode executes at priority 11. Reusing this HTML avoids a
@@ -1546,12 +1580,20 @@ if ( ! class_exists( 'ezTOC' ) ) {
 			}
 
 			/*
-			 * Avada Builder headings are Fusion shortcodes until do_shortcode() runs.
-			 * The priority-10 snapshot and raw post_content are still that markup when
-			 * [ez-toc] runs, so reusing them finds no headings. Parsing saved content
-			 * does not re-enter the_content while Fusion Builder is active.
+			 * The priority-10 snapshot and raw post_content are captured before
+			 * do_shortcode() runs at priority 11. Headings output by other
+			 * shortcodes, including Avada [fusion_title] headings, are still raw
+			 * [tag] text in that content, so reusing it omits them from the TOC.
+			 * Skip reuse only when those shortcodes are still present, so [ez-toc]
+			 * pages with normal HTML headings keep the reuse speed-up. Auto-insert
+			 * at priority 100 already has shortcodes rendered, so this check does
+			 * not apply there. When reuse is skipped and Fusion Builder has disabled
+			 * nested the_content, heading extraction renders the shortcodes itself.
+			 *
+			 * @see https://github.com/ahmedkaludi/easy-table-of-contents/issues/1004
+			 * @see https://github.com/ahmedkaludi/easy-table-of-contents/issues/993
 			 */
-			if ( function_exists( 'fusion_builder_activate' ) || eztoc_is_plugin_active( 'fusion-builder/fusion-builder.php' ) ) {
+			if ( $reuse && self::content_has_unrendered_third_party_shortcodes( $filtered_content ) ) {
 				$reuse = false;
 			}
 
@@ -1565,6 +1607,59 @@ if ( ! class_exists( 'ezTOC' ) ) {
 			 * @param string  $filtered_content
 			 */
 			return (bool) apply_filters( 'eztoc_reuse_filtered_content', $reuse, $post, $filtered_content );
+		}
+
+		/**
+		 * Whether content still contains registered shortcodes other than ezTOC's own.
+		 *
+		 * @since 2.0.92
+		 *
+		 * @param string $content Content to inspect.
+		 * @return bool
+		 */
+		public static function content_has_unrendered_third_party_shortcodes( $content ) {
+
+			if ( ! is_string( $content ) || '' === $content || false === strpos( $content, '[' ) ) {
+				return false;
+			}
+
+			global $shortcode_tags;
+
+			if ( empty( $shortcode_tags ) || ! is_array( $shortcode_tags ) ) {
+				return false;
+			}
+
+			$own_tags = array(
+				'ez-toc',
+				'ez-toc-widget-sticky',
+				'toc',
+			);
+
+			// Legacy hook name, kept so a renamed TOC shortcode is still ignored.
+			$own_tags[] = apply_filters( 'ez_toc_shortcode', 'toc' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Legacy hook name.
+			$own_tags[] = apply_filters( 'eztoc_shortcode', 'toc' );
+			$own_tags   = array_unique( array_filter( array_map( 'strval', $own_tags ) ) );
+
+			$third_party_tags = array_diff( array_keys( $shortcode_tags ), $own_tags );
+
+			if ( empty( $third_party_tags ) ) {
+				return false;
+			}
+
+			if ( ! preg_match_all( '/' . get_shortcode_regex( $third_party_tags ) . '/', $content, $matches, PREG_SET_ORDER ) ) {
+				return false;
+			}
+
+			foreach ( $matches as $match ) {
+				// Escaped shortcodes such as [[gallery]] are not rendered by do_shortcode().
+				if ( isset( $match[1], $match[6] ) && '[' === $match[1] && ']' === $match[6] ) {
+					continue;
+				}
+
+				return true;
+			}
+
+			return false;
 		}
 
 		/**
@@ -2320,8 +2415,9 @@ public static function the_content( $content ) {
 	 	return Debug::log()->appendTo( $content );
 	 }
 		         
-		$find    = $post->getHeadings();
-		$replace = $post->getHeadingsWithAnchors();
+		$anchor_post = self::get_anchor_post_from_rendered_content( $post, $content );
+		$find    = $anchor_post->getHeadings();
+		$replace = $anchor_post->getHeadingsWithAnchors();
 			$options = apply_filters( 'eztoc_toc_options', $options, $post );
 			$toc 	 = count($options) > 0 ? $post->getTOC($options) : $post->getTOC();
 			$headings = implode( PHP_EOL, $find );
@@ -2801,8 +2897,9 @@ public static function the_content_storehub ( $content ) {
 		 return Debug::log()->appendTo( $content );
 	 }
 			 
-	$find    = $post->getHeadings();
-	$replace = $post->getHeadingsWithAnchors();
+	$anchor_post = self::get_anchor_post_from_rendered_content( $post, $content );
+	$find    = $anchor_post->getHeadings();
+	$replace = $anchor_post->getHeadingsWithAnchors();
 
 	if ( self::eztoc_is_the_content_filter_context() ) {
 		self::cleanup_processing_post( $current_post_id );
