@@ -19,6 +19,8 @@ ready(() => {
     let stickyInitialized = false;
     let mobileToggleInitialized = false;
     let observerDisabled = false;
+    let observerResumeTimeout = null;
+    let observerResumeHandler = null;
 
     const tocContainer = document.querySelector('.ez-toc-widget-sticky nav');
     const stickyContainer = document.querySelector('.ez-toc-widget-sticky-container');
@@ -36,7 +38,27 @@ ready(() => {
         const hash = raw.slice(hashIndex);
         if (!hash || hash === '#') return null;
 
-        return decodeURIComponent(hash.slice(1));
+        const headingId = hash.slice(1);
+        const headingIds = [headingId];
+
+        // Heading IDs may be stored either encoded or decoded in the DOM.
+        try {
+            const decodedHeadingId = decodeURIComponent(headingId);
+            if (decodedHeadingId !== headingId) {
+                headingIds.push(decodedHeadingId);
+            }
+        } catch {
+            // Keep the original ID when the fragment contains malformed encoding.
+        }
+
+        for (const candidateId of headingIds) {
+            if (document.getElementById(candidateId)) {
+                return candidateId;
+            }
+        }
+
+        // Preserve the previous behavior when the target is not in the DOM yet.
+        return headingIds[headingIds.length - 1];
     }
 
 
@@ -786,37 +808,37 @@ ready(() => {
     }
     
 
-    // Initialize the observer and start observing all sections.
-    createObserver();
-    
-    // Try multiple selectors to find heading elements
     const headingSelectors = [
         '.ez-toc-section',
         '[id] h1, [id] h2, [id] h3, [id] h4, [id] h5, [id] h6',
         'h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]',
         '.ez-toc-heading',
-        '[id]'
+        '[id]',
+        '[id] H1, [id] H2, [id] H3, [id] H4, [id] H5, [id] H6',
+        'H1[id], H2[id], H3[id], H4[id], H5[id], H6[id]'
     ];
-    headingSelectors.push('[id] H1, [id] H2, [id] H3, [id] H4, [id] H5, [id] H6', 'H1[id], H2[id], H3[id], H4[id], H5[id], H6[id]');
-    
-    let sectionsFound = false;
-    
-    for (const selector of headingSelectors) {
-        const sections = document.querySelectorAll(selector);
-        
-        if (sections.length > 0) {
-            sections.forEach(section => {
-                const id = section.getAttribute('id');
-                if (id) {
-                    observer.observe(section);
-                }
-            });
-            sectionsFound = true;
-            break;
+
+    function observeHeadings() {
+        for (const selector of headingSelectors) {
+            const sections = document.querySelectorAll(selector);
+
+            if (sections.length > 0) {
+                sections.forEach(section => {
+                    const id = section.getAttribute('id');
+                    if (id) {
+                        observer.observe(section);
+                    }
+                });
+                return true;
+            }
         }
+
+        return false;
     }
 
-    if (!sectionsFound) {
+    // Initialize the observer and start observing all sections.
+    createObserver();
+    if (!observeHeadings()) {
         console.warn('EZ TOC Widget Sticky: No heading sections found to observe');
     }
 
@@ -836,40 +858,37 @@ ready(() => {
                 document.body.style.overflow = '';
             }
             
-            // Disable observer for 3 seconds to prevent conflicts
-            observerDisabled = true;
-            
-            // Disconnect the observer so it won't interfere with the native anchor jump.
-            observer.disconnect();
+            if (headingId) {
+                // Disconnect the observer while the anchor scroll is in progress so it
+                // won't override the item selected by the click handler.
+                observerDisabled = true;
+                observer.disconnect();
 
-            setTimeout(() => {
-                // Re-enable observer after 3 seconds
-                observerDisabled = false;
-                createObserver();
-                
-                // Use the same improved element selection
-                const headingSelectors = [
-                    '.ez-toc-section',
-                    '[id] h1, [id] h2, [id] h3, [id] h4, [id] h5, [id] h6',
-                    'h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]',
-                    '.ez-toc-heading',
-                    '[id]'
-                ];
-                headingSelectors.push('[id] H1, [id] H2, [id] H3, [id] H4, [id] H5, [id] H6', 'H1[id], H2[id], H3[id], H4[id], H5[id], H6[id]');
-                
-                for (const selector of headingSelectors) {
-                    const sections = document.querySelectorAll(selector);
-                    if (sections.length > 0) {
-                        sections.forEach(section => {
-                            const id = section.getAttribute('id');
-                            if (id) {
-                                observer.observe(section);
-                            }
-                        });
-                        break;
-                    }
+                if (observerResumeTimeout) {
+                    clearTimeout(observerResumeTimeout);
                 }
-            }, 3000); // Changed from 2000 to 3000 milliseconds
+                if (observerResumeHandler) {
+                    window.removeEventListener('scrollend', observerResumeHandler);
+                }
+
+                observerResumeHandler = () => {
+                    observerDisabled = false;
+                    if (observerResumeTimeout) {
+                        clearTimeout(observerResumeTimeout);
+                        observerResumeTimeout = null;
+                    }
+                    window.removeEventListener('scrollend', observerResumeHandler);
+                    observerResumeHandler = null;
+
+                    createObserver();
+                    observeHeadings();
+                };
+
+                // Resume when smooth scrolling finishes, with a fallback for older
+                // browsers and no-op jumps where scrollend may not fire.
+                window.addEventListener('scrollend', observerResumeHandler, { once: true });
+                observerResumeTimeout = setTimeout(observerResumeHandler, 1000);
+            }
         }
     });
     
