@@ -1521,6 +1521,11 @@ add_filter(
  * @return mixed
  */
 function eztoc_woo_category_toc_fix($allowed_tags) {
+
+    // WooCommerce conditionals are valid only after the main query (`wp`).
+    if ( ! did_action( 'wp' ) ) {
+        return $allowed_tags;
+    }
     
     if( function_exists('is_product_category') && is_product_category() && true == ezTOC_Option::get( 'include_product_category', false)) {
     $allowed_tags['svg'] = array(
