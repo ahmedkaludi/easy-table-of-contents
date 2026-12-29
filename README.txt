@@ -143,6 +143,7 @@ Easy Table Contents is a fork of the excellent [Table of Contents Plus](https://
 * Fixed : TOC missing on Avada Builder pages because Fusion headings were not rendered before extraction #993
 * Fixed : Prevent premature is_tax() notices from WooCommerce product category kses filter #999
 * Added : Option to exclude the table of contents from Google Search snippets with data-nosnippet #998
+* Test  : Test with WordPress 7.2 and update readme.txt #1005
 
 = 2.0.91 24/11/2026 =
 * Added : Added BFCM banner.
