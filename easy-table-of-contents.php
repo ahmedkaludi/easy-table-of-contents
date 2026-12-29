@@ -2697,8 +2697,23 @@ public static function the_content( $content ) {
 					  
 			  if( self::is_enqueue_scripts_sticky_eligible() ){
 
+				if ( is_home() ) {
+					return false;
+				}
+
+				$sticky_post_id = 0;
+				if ( is_singular() ) {
+					$queried_object = get_queried_object();
+					if ( $queried_object instanceof WP_Post ) {
+						$sticky_post_id = (int) $queried_object->ID;
+					}
+				}
+				if ( ! $sticky_post_id ) {
+					$sticky_post_id = get_the_ID();
+				}
+
 				if( function_exists( 'post_password_required' ) ) {
-					if(post_password_required() ) {
+					if( post_password_required( $sticky_post_id ) ) {
 						return false;
 					}
 			    }
@@ -2706,7 +2721,7 @@ public static function the_content( $content ) {
 				$toggleClass = "hide";
 				$linkZindex  = "";
 
-				$post = self::get( get_the_ID() );
+				$post = self::get( $sticky_post_id );
 
 				if ( null !== $post) {
 
