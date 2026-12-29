@@ -1060,6 +1060,13 @@ text
 							'type' => 'checkbox',
 							'default' => false,
 						),
+						'nosnippet_toc' => array(
+							'id' => 'nosnippet_toc',
+							'name' => esc_html__( 'Exclude TOC from search snippets', 'easy-table-of-contents' ),
+							'desc' => esc_html__( 'Add data-nosnippet so Google does not use the table of contents in search snippets.', 'easy-table-of-contents' ),
+							'type' => 'checkbox',
+							'default' => false,
+						),
 						'disable_toc_links' => array(
 							'id' => 'disable_toc_links',
 							'name' => esc_html__( 'Remove TOC links', 'easy-table-of-contents' ),
@@ -1962,6 +1969,7 @@ text
 				'add_request_uri'                     => false,
 				'add_self_reference_link'             => false,
 				'nofollow_toc_links'                  => false,
+				'nosnippet_toc'                       => false,
 				'mediavine-create'                    => 0,
 				'molongui-authorship'                 => false,
 				'seedprod-pro'         			      => false,

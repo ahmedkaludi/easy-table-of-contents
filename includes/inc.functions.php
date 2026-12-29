@@ -419,7 +419,8 @@ function eztoc_stikcy_enable_support_status() {
 
     if ( ezTOC_Option::get( 'sticky_include_homepage' ) ) {
 
-        if ( is_front_page() || is_home() ) {
+        // A posts index has no single set of headings. Only a static front page qualifies.
+        if ( is_front_page() && ! is_home() ) {
             $status = true;
         }
     }

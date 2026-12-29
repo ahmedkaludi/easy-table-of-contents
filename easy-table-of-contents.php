@@ -3,7 +3,7 @@
  * Plugin Name: Easy Table of Contents
  * Plugin URI: https://tocwp.com/
  * Description: Adds a user friendly and fully automatic way to create and display a table of contents generated from the page content.
- * Version: 2.0.91
+ * Version: 2.0.92
  * Author: Magazine3
  * Author URI: https://tocwp.com/
  * Text Domain: easy-table-of-contents
@@ -28,7 +28,7 @@
  * @package  Easy Table of Contents
  * @category Plugin
  * @author   Magazine3
- * @version  2.0.90
+ * @version  2.0.92
  */
 
 use Eztoc\Table_Of_Contents\Debug;
@@ -52,7 +52,7 @@ if ( ! class_exists( 'ezTOC' ) ) {
 		 * @since 1.0
 		 * @var string
 		 */
-		const VERSION = '2.0.91';
+		const VERSION = '2.0.92';
 
 		/**
 		 * Stores the instance of this class.
@@ -1477,6 +1477,40 @@ if ( ! class_exists( 'ezTOC' ) ) {
 		}
 
 		/**
+		 * Use rendered page HTML for heading anchors when it is available.
+		 *
+		 * [ez-toc] can build the TOC before Avada finishes rendering Fusion headings.
+		 * The later the_content pass has the live heading markup, which is what
+		 * anchor insertion must match.
+		 *
+		 * @since 2.0.92
+		 *
+		 * @param ezTOC_Post $post    TOC post built earlier in the request.
+		 * @param string     $content Current the_content HTML.
+		 * @return ezTOC_Post
+		 */
+		private static function get_anchor_post_from_rendered_content( ezTOC_Post $post, $content ) {
+
+			if ( ! is_string( $content ) || '' === $content ) {
+				return $post;
+			}
+
+			$wp_post = get_post();
+
+			if ( ! $wp_post instanceof WP_Post || ! self::should_reuse_filtered_content( $wp_post, $content ) ) {
+				return $post;
+			}
+
+			$live_post = ezTOC_Post::from_filtered_content( $wp_post, $content );
+
+			if ( $live_post instanceof ezTOC_Post && $live_post->hasTOCItems() ) {
+				return $live_post;
+			}
+
+			return $post;
+		}
+
+		/**
 		 * Remember rendered HTML after blocks run and before shortcodes run.
 		 *
 		 * The [ez-toc] shortcode executes at priority 11. Reusing this HTML avoids a
@@ -1546,12 +1580,20 @@ if ( ! class_exists( 'ezTOC' ) ) {
 			}
 
 			/*
-			 * Avada Builder headings are Fusion shortcodes until do_shortcode() runs.
-			 * The priority-10 snapshot and raw post_content are still that markup when
-			 * [ez-toc] runs, so reusing them finds no headings. Parsing saved content
-			 * does not re-enter the_content while Fusion Builder is active.
+			 * The priority-10 snapshot and raw post_content are captured before
+			 * do_shortcode() runs at priority 11. Headings output by other
+			 * shortcodes, including Avada [fusion_title] headings, are still raw
+			 * [tag] text in that content, so reusing it omits them from the TOC.
+			 * Skip reuse only when those shortcodes are still present, so [ez-toc]
+			 * pages with normal HTML headings keep the reuse speed-up. Auto-insert
+			 * at priority 100 already has shortcodes rendered, so this check does
+			 * not apply there. When reuse is skipped and Fusion Builder has disabled
+			 * nested the_content, heading extraction renders the shortcodes itself.
+			 *
+			 * @see https://github.com/ahmedkaludi/easy-table-of-contents/issues/1004
+			 * @see https://github.com/ahmedkaludi/easy-table-of-contents/issues/993
 			 */
-			if ( function_exists( 'fusion_builder_activate' ) || eztoc_is_plugin_active( 'fusion-builder/fusion-builder.php' ) ) {
+			if ( $reuse && self::content_has_unrendered_third_party_shortcodes( $filtered_content ) ) {
 				$reuse = false;
 			}
 
@@ -1565,6 +1607,59 @@ if ( ! class_exists( 'ezTOC' ) ) {
 			 * @param string  $filtered_content
 			 */
 			return (bool) apply_filters( 'eztoc_reuse_filtered_content', $reuse, $post, $filtered_content );
+		}
+
+		/**
+		 * Whether content still contains registered shortcodes other than ezTOC's own.
+		 *
+		 * @since 2.0.92
+		 *
+		 * @param string $content Content to inspect.
+		 * @return bool
+		 */
+		public static function content_has_unrendered_third_party_shortcodes( $content ) {
+
+			if ( ! is_string( $content ) || '' === $content || false === strpos( $content, '[' ) ) {
+				return false;
+			}
+
+			global $shortcode_tags;
+
+			if ( empty( $shortcode_tags ) || ! is_array( $shortcode_tags ) ) {
+				return false;
+			}
+
+			$own_tags = array(
+				'ez-toc',
+				'ez-toc-widget-sticky',
+				'toc',
+			);
+
+			// Legacy hook name, kept so a renamed TOC shortcode is still ignored.
+			$own_tags[] = apply_filters( 'ez_toc_shortcode', 'toc' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Legacy hook name.
+			$own_tags[] = apply_filters( 'eztoc_shortcode', 'toc' );
+			$own_tags   = array_unique( array_filter( array_map( 'strval', $own_tags ) ) );
+
+			$third_party_tags = array_diff( array_keys( $shortcode_tags ), $own_tags );
+
+			if ( empty( $third_party_tags ) ) {
+				return false;
+			}
+
+			if ( ! preg_match_all( '/' . get_shortcode_regex( $third_party_tags ) . '/', $content, $matches, PREG_SET_ORDER ) ) {
+				return false;
+			}
+
+			foreach ( $matches as $match ) {
+				// Escaped shortcodes such as [[gallery]] are not rendered by do_shortcode().
+				if ( isset( $match[1], $match[6] ) && '[' === $match[1] && ']' === $match[6] ) {
+					continue;
+				}
+
+				return true;
+			}
+
+			return false;
 		}
 
 		/**
@@ -1819,6 +1914,49 @@ if ( ! class_exists( 'ezTOC' ) ) {
         }
                 
 		/**
+		 * Whether the current viewer may see a TOC built from this post.
+		 *
+		 * Cross-post `[ez-toc post_id]` must not expose headings from private,
+		 * draft, or password-protected posts. The current post may still render
+		 * after a visitor unlocks a password-protected view.
+		 *
+		 * @since 2.0.92
+		 *
+		 * @param int  $post_id          Post ID to render.
+		 * @param bool $explicit_post_id Whether the shortcode set `post_id`.
+		 *
+		 * @return bool
+		 */
+		private static function can_render_toc_for_post( $post_id, $explicit_post_id = false ) {
+
+				$post_id = absint( $post_id );
+
+				if ( $post_id < 1 ) {
+					return false;
+				}
+
+				$post = get_post( $post_id );
+
+				if ( ! $post instanceof WP_Post ) {
+					return false;
+				}
+
+				if ( $explicit_post_id && '' !== (string) $post->post_password ) {
+					return false;
+				}
+
+				if ( ! $explicit_post_id && function_exists( 'post_password_required' ) && post_password_required( $post ) ) {
+					return false;
+				}
+
+				if ( function_exists( 'is_post_publicly_viewable' ) && is_post_publicly_viewable( $post ) ) {
+					return true;
+				}
+
+				return current_user_can( 'read_post', $post_id );
+		}
+
+		/**
 		 * Callback for the registered shortcode `[ez-toc]`
 		 *
 		 * NOTE: Shortcode is run before the callback @see ezTOC::the_content() for the `the_content` filter
@@ -1875,13 +2013,18 @@ if ( ! class_exists( 'ezTOC' ) ) {
 				if ( ! apply_filters( 'eztoc_shortcode_allow_non_singular', false, $atts, $tag ) && ! $explicit_post_id && ! is_singular() ) {
 					return $html;
 				}
+				$pid = (function_exists('get_queried_object_id') && class_exists('Storyhub'))?get_queried_object_id():get_the_ID();		
+
+				$post_id = $explicit_post_id ? $explicit_post_id : absint( $pid );
+
+				if ( ! self::can_render_toc_for_post( $post_id, (bool) $explicit_post_id ) ) {
+					return $html;
+				}
+
 				//Enqueue css and styles if that has not been added by wp_enqueue_scripts			
 				self::enqueue_registered_script();	
 				self::enqueue_registered_style();	
 				self::inline_main_counting_css();		
-				$pid = (function_exists('get_queried_object_id') && class_exists('Storyhub'))?get_queried_object_id():get_the_ID();		
-
-				$post_id = isset( $atts['post_id'] ) ? (int) $atts['post_id'] : $pid;
 				
 				$post_exclude = get_post_meta( $post_id, '_ez-toc-exclude', true );
 				$heading_levels = get_post_meta( $post_id, '_ez-toc-heading-levels', true );
@@ -2320,8 +2463,9 @@ public static function the_content( $content ) {
 	 	return Debug::log()->appendTo( $content );
 	 }
 		         
-		$find    = $post->getHeadings();
-		$replace = $post->getHeadingsWithAnchors();
+		$anchor_post = self::get_anchor_post_from_rendered_content( $post, $content );
+		$find    = $anchor_post->getHeadings();
+		$replace = $anchor_post->getHeadingsWithAnchors();
 			$options = apply_filters( 'eztoc_toc_options', $options, $post );
 			$toc 	 = count($options) > 0 ? $post->getTOC($options) : $post->getTOC();
 			$headings = implode( PHP_EOL, $find );
@@ -2553,8 +2697,23 @@ public static function the_content( $content ) {
 					  
 			  if( self::is_enqueue_scripts_sticky_eligible() ){
 
+				if ( is_home() ) {
+					return false;
+				}
+
+				$sticky_post_id = 0;
+				if ( is_singular() ) {
+					$queried_object = get_queried_object();
+					if ( $queried_object instanceof WP_Post ) {
+						$sticky_post_id = (int) $queried_object->ID;
+					}
+				}
+				if ( ! $sticky_post_id ) {
+					$sticky_post_id = get_the_ID();
+				}
+
 				if( function_exists( 'post_password_required' ) ) {
-					if(post_password_required() ) {
+					if( post_password_required( $sticky_post_id ) ) {
 						return false;
 					}
 			    }
@@ -2562,7 +2721,7 @@ public static function the_content( $content ) {
 				$toggleClass = "hide";
 				$linkZindex  = "";
 
-				$post = self::get( get_the_ID() );
+				$post = self::get( $sticky_post_id );
 
 				if ( null !== $post) {
 
@@ -2590,7 +2749,7 @@ public static function the_content( $content ) {
 					$themeClass = 'ez-toc-sticky-'.ezTOC_Option::get( 'sticky_theme', 'grey' );
 										
 					?>
-					<div class="ez-toc-sticky <?php echo esc_attr($designClass);?>" role="navigation" aria-label="<?php echo esc_attr__( 'Table of Contents', 'easy-table-of-contents' ); ?>">
+					<div class="ez-toc-sticky <?php echo esc_attr($designClass);?>" role="navigation" aria-label="<?php echo esc_attr__( 'Table of Contents', 'easy-table-of-contents' ); ?>"<?php echo self::get_nosnippet_attr(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute name. ?>>
 						<div class="ez-toc-sticky-fixed <?php echo esc_attr($toggleClass); ?> <?php echo esc_attr($themeClass); ?>">
 							<div class='ez-toc-sidebar'><?php echo $stickyToggleTOC; //phpcs:ignore  ?></div>
 						</div>
@@ -2664,6 +2823,29 @@ public static function the_content( $content ) {
 			
 				$plugin_array['toc_mce_button'] = EZ_TOC_URL .'assets/js/toc-mce-button.js';
 				return $plugin_array;
+		}
+
+		/**
+		 * Get the optional data-nosnippet attribute for TOC containers.
+		 *
+		 * @since  2.0.92
+		 * @static
+		 *
+		 * @return string
+		 */
+		public static function get_nosnippet_attr() {
+			$enabled = (bool) ezTOC_Option::get( 'nosnippet_toc', false );
+
+			/**
+			 * Filters whether to add data-nosnippet to TOC containers.
+			 *
+			 * @since 2.0.92
+			 *
+			 * @param bool $enabled Whether to add the attribute. Default is the nosnippet_toc setting.
+			 */
+			$enabled = (bool) apply_filters( 'eztoc_add_data_nosnippet', $enabled );
+
+			return $enabled ? ' data-nosnippet' : '';
 		}
 
 		/**
@@ -2801,8 +2983,9 @@ public static function the_content_storehub ( $content ) {
 		 return Debug::log()->appendTo( $content );
 	 }
 			 
-	$find    = $post->getHeadings();
-	$replace = $post->getHeadingsWithAnchors();
+	$anchor_post = self::get_anchor_post_from_rendered_content( $post, $content );
+	$find    = $anchor_post->getHeadings();
+	$replace = $anchor_post->getHeadingsWithAnchors();
 
 	if ( self::eztoc_is_the_content_filter_context() ) {
 		self::cleanup_processing_post( $current_post_id );

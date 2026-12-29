@@ -62,6 +62,14 @@ class ezTOC_Post {
 	private $hasTOCItems = false;
 
 	/**
+	 * Guard against recursive shortcode rendering while extracting headings.
+	 *
+	 * @since 2.0.92
+	 * @var bool
+	 */
+	private static $rendering_shortcodes_for_headings = false;
+
+	/**
 	 * ezTOC_Post constructor.
 	 *
 	 * @since 2.0
@@ -90,9 +98,62 @@ class ezTOC_Post {
             $this->applyContentFilter()->process();
         } else {
 
-            $this->process();
+            $this->renderShortcodesForHeadings()->process();
         }
     }
+
+	/**
+	 * Render shortcodes for heading extraction when nested the_content is disabled.
+	 *
+	 * Fusion Builder is on the conflict list, so Avada pages skip the_content.
+	 * Saved content still contains [fusion_title] and other shortcodes at that
+	 * point, and the heading regex only matches rendered <h1>-<h6> tags.
+	 *
+	 * @since 2.0.92
+	 *
+	 * @return static
+	 */
+	private function renderShortcodesForHeadings() {
+
+		if ( self::$rendering_shortcodes_for_headings ) {
+			return $this;
+		}
+
+		if ( ! is_string( $this->post->post_content ) || '' === $this->post->post_content ) {
+			return $this;
+		}
+
+		if ( ! class_exists( 'ezTOC' ) || ! ezTOC::content_has_unrendered_third_party_shortcodes( $this->post->post_content ) ) {
+			return $this;
+		}
+
+		self::$rendering_shortcodes_for_headings = true;
+
+		$this->post = clone $this->post;
+
+		add_filter( 'strip_shortcodes_tagnames', array( __CLASS__, 'stripShortcodes' ), 10, 2 );
+		$content = strip_shortcodes( $this->post->post_content );
+		remove_filter( 'strip_shortcodes_tagnames', array( __CLASS__, 'stripShortcodes' ) );
+
+		if ( function_exists( 'has_blocks' ) && function_exists( 'do_blocks' ) && has_blocks( $content ) ) {
+			$content = do_blocks( $content );
+		}
+
+		/*
+		 * Keep ezTOC off the_content while shortcodes render. Some builders apply
+		 * the_content internally, and leaving the TOC inserter attached can recurse.
+		 */
+		remove_filter( 'the_content', array( 'ezTOC', 'the_content' ), 100 );
+
+		try {
+			$this->post->post_content = do_shortcode( $content );
+		} finally {
+			add_filter( 'the_content', array( 'ezTOC', 'the_content' ), 100 );
+			self::$rendering_shortcodes_for_headings = false;
+		}
+
+		return $this;
+	}
 
 	/**
 	 * Build a post machine from content that has already passed through `the_content`
@@ -1819,11 +1880,13 @@ class ezTOC_Post {
 			$class = array_map( 'trim', $class );
 			$class = array_map( 'sanitize_html_class', $class );
 
+			$nosnippet_attr = ezTOC::get_nosnippet_attr();
+
 			// Keep the primary TOC markup identical; only secondary split boxes use a unique id/class.
 			if ( ! empty( $options['split_index'] ) && (int) $options['split_index'] > 1 ) {
-				$html .= '<div id="ez-toc-container-' . absint( $options['split_index'] ) . '" class="ez-toc-split-section ' . implode( ' ', $class ) . '">' . PHP_EOL;
+				$html .= '<div id="ez-toc-container-' . absint( $options['split_index'] ) . '" class="ez-toc-split-section ' . implode( ' ', $class ) . '"' . $nosnippet_attr . '>' . PHP_EOL;
 			} else {
-				$html .= '<div id="ez-toc-container" class="' . implode( ' ', $class ) . '">' . PHP_EOL;
+				$html .= '<div id="ez-toc-container" class="' . implode( ' ', $class ) . '"' . $nosnippet_attr . '>' . PHP_EOL;
 			}
                         
             if( ezTOC_Option::get( 'toc_loading' ) == 'js' ){

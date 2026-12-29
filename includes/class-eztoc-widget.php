@@ -137,9 +137,20 @@ if ( ! class_exists( 'ezTOC_Widget' ) ) {
 		 */
 		public function widget( $args, $instance ) {
 
-			if ( is_404() || is_archive() || is_search() || ( ! is_front_page() && is_home() )  ) return;
+			if ( is_404() || is_archive() || is_search() || is_home() ) return;
 
-			$post = ezTOC::get( get_the_ID() );
+			$toc_post_id = 0;
+			if ( is_singular() ) {
+				$queried_object = get_queried_object();
+				if ( $queried_object instanceof WP_Post ) {
+					$toc_post_id = (int) $queried_object->ID;
+				}
+			}
+			if ( ! $toc_post_id ) {
+				$toc_post_id = get_the_ID();
+			}
+
+			$post = ezTOC::get( $toc_post_id );
 
                         if( function_exists( 'post_password_required' ) ) {
                            if( post_password_required() ) return;
