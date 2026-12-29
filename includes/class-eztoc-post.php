@@ -1880,11 +1880,13 @@ class ezTOC_Post {
 			$class = array_map( 'trim', $class );
 			$class = array_map( 'sanitize_html_class', $class );
 
+			$nosnippet_attr = ezTOC::get_nosnippet_attr();
+
 			// Keep the primary TOC markup identical; only secondary split boxes use a unique id/class.
 			if ( ! empty( $options['split_index'] ) && (int) $options['split_index'] > 1 ) {
-				$html .= '<div id="ez-toc-container-' . absint( $options['split_index'] ) . '" class="ez-toc-split-section ' . implode( ' ', $class ) . '">' . PHP_EOL;
+				$html .= '<div id="ez-toc-container-' . absint( $options['split_index'] ) . '" class="ez-toc-split-section ' . implode( ' ', $class ) . '"' . $nosnippet_attr . '>' . PHP_EOL;
 			} else {
-				$html .= '<div id="ez-toc-container" class="' . implode( ' ', $class ) . '">' . PHP_EOL;
+				$html .= '<div id="ez-toc-container" class="' . implode( ' ', $class ) . '"' . $nosnippet_attr . '>' . PHP_EOL;
 			}
                         
             if( ezTOC_Option::get( 'toc_loading' ) == 'js' ){

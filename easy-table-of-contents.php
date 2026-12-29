@@ -2749,7 +2749,7 @@ public static function the_content( $content ) {
 					$themeClass = 'ez-toc-sticky-'.ezTOC_Option::get( 'sticky_theme', 'grey' );
 										
 					?>
-					<div class="ez-toc-sticky <?php echo esc_attr($designClass);?>" role="navigation" aria-label="<?php echo esc_attr__( 'Table of Contents', 'easy-table-of-contents' ); ?>">
+					<div class="ez-toc-sticky <?php echo esc_attr($designClass);?>" role="navigation" aria-label="<?php echo esc_attr__( 'Table of Contents', 'easy-table-of-contents' ); ?>"<?php echo self::get_nosnippet_attr(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute name. ?>>
 						<div class="ez-toc-sticky-fixed <?php echo esc_attr($toggleClass); ?> <?php echo esc_attr($themeClass); ?>">
 							<div class='ez-toc-sidebar'><?php echo $stickyToggleTOC; //phpcs:ignore  ?></div>
 						</div>
@@ -2823,6 +2823,29 @@ public static function the_content( $content ) {
 			
 				$plugin_array['toc_mce_button'] = EZ_TOC_URL .'assets/js/toc-mce-button.js';
 				return $plugin_array;
+		}
+
+		/**
+		 * Get the optional data-nosnippet attribute for TOC containers.
+		 *
+		 * @since  2.0.92
+		 * @static
+		 *
+		 * @return string
+		 */
+		public static function get_nosnippet_attr() {
+			$enabled = (bool) ezTOC_Option::get( 'nosnippet_toc', false );
+
+			/**
+			 * Filters whether to add data-nosnippet to TOC containers.
+			 *
+			 * @since 2.0.92
+			 *
+			 * @param bool $enabled Whether to add the attribute. Default is the nosnippet_toc setting.
+			 */
+			$enabled = (bool) apply_filters( 'eztoc_add_data_nosnippet', $enabled );
+
+			return $enabled ? ' data-nosnippet' : '';
 		}
 
 		/**
