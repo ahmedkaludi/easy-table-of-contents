@@ -97,7 +97,7 @@ jQuery( function( $ ) {
                                 }
                             }
 
-                            if ( invert && invert_device != '0') {
+                            if ( ( invert && invert_device != '0' ) || toc.hasClass( 'eztoc-toggle-hide-by-default' ) ) {
 
                                     $(toggle).data( 'visible', false )
                             }
